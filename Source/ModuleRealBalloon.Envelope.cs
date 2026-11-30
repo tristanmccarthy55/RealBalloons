@@ -570,32 +570,51 @@ namespace RealBalloons
         }
 
         // ---- A blimp's hull inflating ----
-        // It comes out as a telescoping mast in the casing's grey, run out along the hull's axis to its full
-        // length over the first rodShare of the inflation, at a steady pace with soft ends, resting on the base's
-        // rim. Then the hull swells round it in its own colours, fins growing out of the fabric and flag on, and
+        // It comes out as a telescoping mast in the casing's grey: a moment as long as the base is wide, then run
+        // out along the hull's axis to its full length over the rest of the first rodShare of the inflation,
+        // easing away and in, resting on the base's rim. Then the hull swells round it in its own colours, fins growing out of the fabric and flag on, and
         // the mast slides back in. Drawn, not the gas's volume: the skin holds the ballonets' air as
         // well, and the lift comes in with the gas at its steady rate throughout. Ripped, it just collapses.
         const float rodShare = 0.6f;               // of the inflation, running the rod out
         const float rodWidth = 0.035f;             // the rod's width, of the hull's
+        const float rodHoldShare = 0.025f;         // of the rod's time, sitting on the base before it runs out,
+        const float rodHoldMin = 0.3f, rodHoldMax = 0.45f;   // but a beat whatever the size: s
         static readonly Color casingGrey = new Color(0.61f, 0.6f, 0.61f, 1f);     // the base part's metal
 
         static float Ease(float s) { s = Mathf.Clamp01(s); return s * s * (3f - 2f * s); }
 
-        // Length and width as shares of the finished hull's, and how far it has swollen (0..1).
-        static void RodShape(float progress, out float along, out float across, out float swell)
+        // Easing away and in, its speed a raised cosine: two of these half overlapped run at an even pace.
+        static float Glide(float x) { x = Mathf.Clamp01(x); return x - Mathf.Sin(2f * Mathf.PI * x) / (2f * Mathf.PI); }
+
+        // How far out mast stage k has run (0..1), run being the share of its time since it left the base:
+        // each takes half of it, starting a quarter apart, so the next eases away as the last eases in and the
+        // middle runs at an even pace.
+        static float StageOut(float run, int k) { return Glide((run - 0.25f * k) / 0.5f); }
+
+        // Length and width as shares of the finished hull's, how far it has swollen (0..1), and how far
+        // through running out the mast is (0..1, after a beat on the base at its width: PoseRod).
+        void RodShape(float progress, out float along, out float across, out float swell, out float run)
         {
-            float p = Mathf.Clamp01(progress), u = Mathf.Clamp01(p / rodShare);
-            along = 0.5f * u + 0.5f * u * u * (3f - 2f * u);              // half linear, half smoothstep: soft ends
+            float p = Mathf.Clamp01(progress), u = p / rodShare;
+            run = 1f;
+            if (u < 1f)
+            {
+                float rodSeconds = rodShare * InflateSeconds();
+                float hold = rodSeconds > 0f ? Mathf.Clamp(rodHoldShare * rodSeconds, rodHoldMin, rodHoldMax) / rodSeconds : 0f;
+                hold = Mathf.Clamp(hold, 0f, 0.5f);
+                run = Mathf.Clamp01((u - hold) / (1f - hold));
+            }
+            along = (StageOut(run, 0) + StageOut(run, 1) + StageOut(run, 2)) / 3f;
             swell = Mathf.Clamp01((p - rodShare) / (1f - rodShare));
             // the fabric comes out a little wider than the spar, so the spar is inside it from the start
             across = swell > 0f ? rodWidth * 1.25f + (1f - rodWidth * 1.25f) * Ease(swell) : rodWidth;
         }
 
         // As a factor on the evenly grown hull's scale (the cube root of progress).
-        static Vector3 RodScale(float progress)
+        Vector3 RodScale(float progress)
         {
-            float p = Mathf.Clamp(progress, 1e-4f, 1f), even = Mathf.Pow(p, 1f / 3f), along, across, swell;
-            RodShape(p, out along, out across, out swell);
+            float p = Mathf.Clamp(progress, 1e-4f, 1f), even = Mathf.Pow(p, 1f / 3f), along, across, swell, run;
+            RodShape(p, out along, out across, out swell, out run);
             along = Mathf.Max(along, 1e-3f);
             return new Vector3(across / even, across / even, along / even);
         }
@@ -607,8 +626,8 @@ namespace RealBalloons
         // the fabric root first).
         void PoseInflating(float progress)
         {
-            float along, across, swell;
-            RodShape(progress, out along, out across, out swell);
+            float along, across, swell, run;
+            RodShape(progress, out along, out across, out swell, out run);
             bool done = progress >= 0.999f;
             finGrowth = done ? 1f : Ease(swell);
             if (fins != null)
@@ -625,7 +644,7 @@ namespace RealBalloons
                 if (flapRenderers != null)
                     foreach (MeshRenderer r in flapRenderers) if (r != null && r.enabled != show) r.enabled = show;
             }
-            PoseRod(along, across, swell, done);
+            PoseRod(along, across, swell, run, done);
             bool stow = !done && swell <= 0f;
             if (stow != flagStowed)
             {
@@ -638,10 +657,11 @@ namespace RealBalloons
             }
         }
 
-        // The mast: a fat centre stage runs out of the base both ways, then two thinner ones slide out of each
-        // end of it, the last with domed tips, each to a third of the way out. All on the hull's axis, centred
-        // over the base (the hull's centre of buoyancy), the centre stage as wide as the hull is while it's a
-        // rod. In the casing's grey: a copy of the envelope's material with a plain grey texture
+        // The mast: a fat centre stage, already as long as the base is wide, runs out of it both ways, then two
+        // thinner ones slide out of each end of it, each easing away as the last eases in, the last with domed
+        // tips, each to a third of the way out.
+        // All on the hull's axis, centred over the base (the hull's centre of buoyancy), the centre stage as
+        // wide as the hull is while it's a rod. In the casing's grey: a copy of the envelope's material with a plain grey texture
         // (TexturesUnlimited's own is never changed, its recolouring mask is left off, and no normal map).
         // The fabric is hidden while it runs out; as the fabric swells the stages slide back into the centre
         // one, and that is inside the hull by half way, when it goes. Each piece is its own object, so the
@@ -653,7 +673,7 @@ namespace RealBalloons
         static Mesh rodMesh, domeMesh;
         static Texture2D casingGreyTex;
 
-        void PoseRod(float along, float across, float swell, bool done)
+        void PoseRod(float along, float across, float swell, float run, bool done)
         {
             bool showRod = !done && swell < 0.5f, showFabric = done || swell > 0f;
             if (envelopeRenderer == null) envelopeRenderer = balloonObject.GetComponent<Renderer>();
@@ -670,17 +690,40 @@ namespace RealBalloons
             Transform bt = balloonObject.transform;
             float kx = bt.TransformVector(Vector3.right).magnitude, kz = bt.TransformVector(Vector3.forward).magnitude;
             if (!(kx > 0f) || !(kz > 0f)) return;
-            float ext = swell > 0f ? 1f - (2f / 3f) * Ease(swell / 0.5f) : along;     // how far out, 0..1
             float zc = profileCentroid, fore = ringZ[ringZ.Length - 1] - zc, aft = zc - ringZ[0];
+            if (!(fore > 0f) || !(aft > 0f)) return;
+            // its own frame runs out with it (RodScale): lengths below are shares of the finished hull's, divided
+            // by the share it's run out to now
+            float now = swell > 0f ? 1f : Mathf.Max(along, 1e-3f);
+            float kzFull = kz / now;
+            // how far each stage has run out; as the fabric swells the outer two slide back in, the last first
+            float e0, e1, e2;
+            if (swell > 0f)
+            {
+                float back = Mathf.Clamp01(swell / 0.5f);
+                e0 = 1f;
+                e1 = 1f - Glide((back - 1f / 3f) * 1.5f);
+                e2 = 1f - Glide(back * 1.5f);
+            }
+            else { e0 = StageOut(run, 0); e1 = StageOut(run, 1); e2 = StageOut(run, 2); }
+            // where each stage's ends reach, fore and aft, of the finished hull's: the centre stage from the
+            // base's own width (it comes out of the base as long as the base is wide) to a third, the others a
+            // third more each
+            float half = 0.5f * Mathf.Max(0f, baseDiameter);
+            float f0 = Mathf.Clamp01(half / (fore * kzFull)), a0 = Mathf.Clamp01(half / (aft * kzFull));
             float r0 = ringRMax * kx * rodWidth / Mathf.Max(across, rodWidth);        // the centre stage's radius, m
             bool tips = false;
+            float reachF = 0f, reachA = 0f;
             for (int k = 0; k < 3; k++)
             {
-                float reach = Mathf.Min(ext, (k + 1) / 3f);
+                float e = k == 0 ? e0 : k == 1 ? e1 : e2;
+                float firstF = Mathf.Max(1f / 3f, f0), firstA = Mathf.Max(1f / 3f, a0);
+                if (k == 0) { reachF = f0 + (firstF - f0) * e; reachA = a0 + (firstA - a0) * e; }
+                else { reachF += 0.5f * (1f - firstF) * e; reachA += 0.5f * (1f - firstA) * e; }
                 float r = r0 * rodStageWidth[k];
                 float dome = k == 2 ? r / kz : 0f;                       // the domes' height: their tips land at the ends
-                float zf = zc + reach * fore - dome, za = zc - reach * aft + dome;
-                bool on = ext > k / 3f + 1e-3f && zf > za;
+                float zf = zc + reachF * fore / now - dome, za = zc - reachA * aft / now + dome;
+                bool on = (k == 0 || e > 1e-3f) && zf > za;
                 Transform st = rodStages[k];
                 if (st.gameObject.activeSelf != on) st.gameObject.SetActive(on);
                 if (!on) continue;
@@ -825,6 +868,7 @@ namespace RealBalloons
         // a cone (seen only from inside) and the rope's hook stand higher. Measured from the mesh, again only
         // when the base's size changes.
         float baseClearance = -1f;
+        float baseDiameter;             // the base's width across its rim (m), for the mast's first length
         Vector3 baseClearanceKey;
 
         float BaseClearance(Vector3 basePos)
@@ -859,6 +903,7 @@ namespace RealBalloons
             foreach (Vector3 q in pts)
                 if ((q - Vector3.Dot(q, up) * up).magnitude >= 0.5f * rMax) top = Mathf.Max(top, Vector3.Dot(q, up));
             baseClearance = top;
+            baseDiameter = 2f * rMax;
             baseClearanceKey = key;
             return top;
         }
@@ -1210,67 +1255,14 @@ namespace RealBalloons
             return Mathf.Clamp01(v / 100f);
         }
 
-        // ---- Cushion collider ----
+        // ---- No envelope colliders ----
         // The model's sphere collider is removed in flight: it shoved the craft about as the envelope grew,
-        // and on a blimp it was a sphere as long as the hull. The cushion gets its own instead, a convex hull
-        // of the envelope's real shape: it pushes the craft up off the ground as it inflates, the craft can
-        // rest and land on it, and kerbals can walk on it. Parented to the envelope, so it grows, squashes and
-        // turns with it, and KSP is told to keep it out of the craft's own parts (its same-vessel collision
-        // ignores, refreshed by OnCollisionIgnoreUpdate). Only on the cushion, only while it's out: the rope
-        // balloon and the blimp stay without one. The keel and its weight have none (they hang underground
-        // while the cushion sits on the ground).
-        const int hullSegments = 12, hullRings = 8;           // 86 points: well inside PhysX's 255-polygon convex limit
-        GameObject cushionCollider;
-
-        void UpdateCushionCollider()
-        {
-            bool want = Cushion && Lifting && inflation > 0.02f && balloonObject != null && balloonObject.activeInHierarchy;
-            if (want && cushionCollider == null) BuildCushionCollider();
-            if (cushionCollider == null || cushionCollider.activeSelf == want) return;
-            cushionCollider.SetActive(want);
-            GameEvents.OnCollisionIgnoreUpdate.Fire();
-        }
-
-        // Index of ring i's vertex k in the hull (ring 1 is nearest the tail; k wraps round).
-        static int HullRing(int i, int k) { return 2 + (i - 1) * hullSegments + (k % hullSegments); }
-
-        void BuildCushionCollider()
-        {
-            if (profileR == null) BuildProfile();
-            int n = profileR.Length;
-            if (n < 2) return;
-            float z0 = profileZ0, z1 = profileZ0 + profileDz * (n - 1);
-            // a lathe of the envelope's profile in its own frame: the two ends on the axis, rings between
-            var verts = new List<Vector3> { new Vector3(0f, 0f, z0), new Vector3(0f, 0f, z1) };
-            for (int i = 1; i < hullRings; i++)
-            {
-                float z = Mathf.Lerp(z0, z1, i / (float)hullRings), r = EnvelopeRadiusAt(z);
-                for (int k = 0; k < hullSegments; k++)
-                {
-                    float a = k * 2f * Mathf.PI / hullSegments;
-                    verts.Add(new Vector3(r * Mathf.Cos(a), r * Mathf.Sin(a), z));
-                }
-            }
-            var tris = new List<int>();
-            for (int k = 0; k < hullSegments; k++)
-            {
-                tris.AddRange(new[] { 0, HullRing(1, k + 1), HullRing(1, k) });                                 // tail cap
-                tris.AddRange(new[] { 1, HullRing(hullRings - 1, k), HullRing(hullRings - 1, k + 1) });         // top cap
-                for (int i = 1; i < hullRings - 1; i++)
-                    tris.AddRange(new[] { HullRing(i, k), HullRing(i, k + 1), HullRing(i + 1, k + 1), HullRing(i, k), HullRing(i + 1, k + 1), HullRing(i + 1, k) });
-            }
-            Mesh hull = new Mesh { name = "RBCushionHull" };
-            hull.SetVertices(verts);
-            hull.SetTriangles(tris, 0);
-            hull.RecalculateBounds();
-            cushionCollider = new GameObject("RBCushionCollider");
-            cushionCollider.layer = part.gameObject.layer;
-            cushionCollider.SetActive(false);
-            cushionCollider.transform.SetParent(balloonObject.transform, false);
-            MeshCollider mc = cushionCollider.AddComponent<MeshCollider>();
-            mc.sharedMesh = hull;
-            mc.convex = true;
-        }
+        // and on a blimp it was a sphere as long as the hull. The cushion has none either. A collider that
+        // grows with the fabric can't push the craft up smoothly: PhysX treats each frame's growth as a jump
+        // inside whatever it touches and kicks it out, so the craft jittered on the pad and a kerbal standing
+        // on the cushion was thrown about (a mesh collider was worse: it kept the size it was baked at, so the
+        // cushion sank into the ground as it grew and then snapped to full size inside it, flinging the
+        // craft). So the cushion inflates through the ground and lifts the craft by its buoyancy alone.
 
         // ---- Blimp fins ----
         // Four tail fins in a + (top, bottom, both sides) on the tapered end of the hull, each with its rear
@@ -1457,6 +1449,16 @@ namespace RealBalloons
         [KSPField(isPersistant = true)] public string envelopeFlag = "";
         bool flagPending;
 
+        // The flag's size on the envelope, as a share of the model's: painted on, so set in the VAB only. Grown,
+        // it's cut finer to follow the fabric's curve as closely, and kept to a third of the way round and off
+        // the envelope's narrow ends.
+        [KSPField(isPersistant = true, guiActive = false, guiActiveEditor = true, guiName = "Flag size", guiFormat = "0", guiUnits = "%"),
+         UI_FloatRange(minValue = 50f, maxValue = 250f, stepIncrement = 5f, scene = UI_Scene.Editor)]
+        public float flagSize = 100f;
+        float flagSizeBuilt = -1f;
+        const float flagMaxTurn = Mathf.PI / 3f;      // the most it reaches round from its centre (a third of the way, both sides)
+        const float flagMinRadius = 0.5f;            // of the widest: the narrowest fabric it reaches along the envelope
+
         [KSPEvent(guiActive = false, guiActiveEditor = true, guiName = "Choose envelope flag")]
         public void ChooseEnvelopeFlag()
         {
@@ -1529,6 +1531,7 @@ namespace RealBalloons
         void KeepFlagProportions()
         {
             EnsureFlagQuads();
+            if (flagFilters != null && Mathf.Abs(flagSize - flagSizeBuilt) > 0.01f) DropFlagMeshes();
             Transform bt = balloonObject.transform;
             for (int i = 0; i < flagQuads.Length; i++)
                 if (flagQuads[i] != null && flagQuads[i].localScale != flagBaseScales[i]) flagQuads[i].localScale = flagBaseScales[i];
@@ -1551,6 +1554,23 @@ namespace RealBalloons
             }
         }
 
+        // Back to the modelled meshes, so the next KeepFlagProportions makes them again (at a new size).
+        void DropFlagMeshes()
+        {
+            if (flagFilters == null) return;
+            for (int i = 0; i < flagFilters.Length; i++)
+            {
+                Mesh copy = flagCopies != null ? flagCopies[i] : null;
+                if (copy == null) continue;
+                Mesh orig;
+                if (flagFilters[i] != null && meshSources.TryGetValue(copy, out orig) && orig != null) flagFilters[i].sharedMesh = orig;
+                meshSources.Remove(copy);
+                Destroy(copy);
+            }
+            flagFilters = null;
+            flagCopies = null;
+        }
+
         static float SqueezeAt(Transform bt, float c, float sz)
         {
             float st = bt.TransformVector(new Vector3(Mathf.Cos(c), -Mathf.Sin(c), 0f)).magnitude;
@@ -1560,6 +1580,8 @@ namespace RealBalloons
         bool SetUpFlagMeshes(Transform bt)
         {
             if (flagFilters != null) return flagFilters.Length > 0;
+            flagSizeBuilt = flagSize;
+            int cuts = Mathf.CeilToInt(flagSubdivisions * Mathf.Max(1f, flagSize / 100f));      // finer as it grows
             var filters = new List<MeshFilter>();
             foreach (Transform q in flagQuads)
                 if (q != null) filters.AddRange(q.GetComponentsInChildren<MeshFilter>(true).Where(m => m.sharedMesh != null));
@@ -1586,7 +1608,7 @@ namespace RealBalloons
                 Mesh orig;
                 while (meshSources.TryGetValue(src, out orig) && orig != null) src = orig;
                 // finer than modelled, so the flag bends with the fabric rather than cutting across it
-                Mesh copy = SubdividedCopy(src, flagSubdivisions);
+                Mesh copy = SubdividedCopy(src, cuts);
                 copy.name = src.name + "_RB";
                 meshSources[copy] = src;
                 Vector3[] v = copy.vertices;
@@ -1713,6 +1735,7 @@ namespace RealBalloons
             Vector3[] v = new Vector3[src.Length];
             Vector3[] nr = new Vector3[src.Length];
             float[] c = flagCentres[i], zc = flagHeights[i];
+            float grow = FlagGrowth(i, key, hull, offset);
             for (int k = 0; k < src.Length; k++)
             {
                 Vector3 p = src[k];
@@ -1722,8 +1745,10 @@ namespace RealBalloons
                 Vector3 np;
                 if (!hull)
                 {
-                    // move it around the axis only, at the same height, set off the fabric
-                    float turn = ((side == 0 ? key.y : key.z) - 1f) * d;
+                    // grown about its centre (around the axis and along it), moved around the axis to its place,
+                    // set off the fabric
+                    float turn = ((side == 0 ? key.y : key.z) * grow - 1f) * d;
+                    p.z = zc[side] + grow * (p.z - zc[side]);
                     float cs = Mathf.Cos(turn), sn = Mathf.Sin(turn);
                     np = new Vector3(p.x * cs + p.y * sn, -p.x * sn + p.y * cs, p.z);
                     float r0 = Mathf.Sqrt(np.x * np.x + np.y * np.y);
@@ -1736,7 +1761,7 @@ namespace RealBalloons
                     // which is up on the blimp. Same side of the fabric, set off it.
                     float sg = Mathf.Cos(c[side]) >= 0f ? 1f : -1f;
                     float rho = Mathf.Sqrt(p.x * p.x + p.y * p.y);
-                    float u = rho * d, h = p.z - zc[side];
+                    float u = grow * rho * d, h = grow * (p.z - zc[side]);
                     float z2 = zc[side] - sg * u / Mathf.Max(1f, key.y);
                     float rho2 = Mathf.Max(0.01f, RingRadiusAt(z2) + offset);
                     float a2 = c[side] + sg * h / rho2;
@@ -1749,6 +1774,42 @@ namespace RealBalloons
             m.vertices = v;
             m.normals = nr;
             m.RecalculateBounds();
+        }
+
+        // How much this flag mesh grows: flagSize, held to a third of the way round from its centre and to fabric
+        // at least flagMinRadius of the widest along the envelope. Never shrunk below the modelled size by that.
+        float FlagGrowth(int i, Vector3 key, bool hull, float offset)
+        {
+            float want = Mathf.Clamp(flagSize, 10f, 400f) / 100f;
+            if (want <= 1f) return want;
+            float zLo = float.MaxValue, zHi = float.MinValue;
+            for (int r = 0; r < ringR.Length; r++)
+                if (ringR[r] >= flagMinRadius * ringRMax) { zLo = Mathf.Min(zLo, ringZ[r]); zHi = Mathf.Max(zHi, ringZ[r]); }
+            if (zLo > zHi) return 1f;
+            float[] c = flagCentres[i], zc = flagHeights[i];
+            float limit = want;
+            foreach (Vector3 p in flagVerts[i])
+            {
+                int side = p.y >= 0f ? 0 : 1;
+                float d = Mathf.DeltaAngle(c[side] * Mathf.Rad2Deg, Mathf.Atan2(p.x, p.y) * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+                float round, along;                        // at the modelled size: angle round from the centre, distance along
+                if (!hull)
+                {
+                    round = Mathf.Abs((side == 0 ? key.y : key.z) * d);
+                    along = p.z - zc[side];
+                }
+                else
+                {
+                    float sg = Mathf.Cos(c[side]) >= 0f ? 1f : -1f;
+                    float rho = Mathf.Sqrt(p.x * p.x + p.y * p.y);
+                    along = -sg * rho * d / Mathf.Max(1f, key.y);
+                    round = Mathf.Abs(p.z - zc[side]) / Mathf.Max(0.01f, RingRadiusAt(zc[side]) + offset);
+                }
+                if (round > 1e-5f) limit = Mathf.Min(limit, flagMaxTurn / round);
+                if (along > 1e-5f) limit = Mathf.Min(limit, (zHi - zc[side]) / along);
+                if (along < -1e-5f) limit = Mathf.Min(limit, (zLo - zc[side]) / along);
+            }
+            return Mathf.Max(1f, limit);
         }
 
         // The fabric's outward normal at a point in the envelope's frame (round about its axis, local Z): out from

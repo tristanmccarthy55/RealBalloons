@@ -4,6 +4,12 @@ Realistic zero-pressure balloons, blimps and floating cushions for Realism Overh
 From small research balloons through Explorer II's size, NASA's 11.82 and 40 million cu ft standards and the Big 60
 to a HAVOC-class Venus airship and cloud-city cushions.
 
+![A blue and yellow research balloon floating above the clouds, the Earth's curve and black sky behind](https://raw.githubusercontent.com/tristanmccarthy55/RealBalloons/main/Best%20Weather%20Loon.png)
+
+![A white and gold blimp with tail fins cruising above the clouds into the sun](https://raw.githubusercontent.com/tristanmccarthy55/RealBalloons/main/Blimp%20Best%20Pick.png)
+
+*Shown with Blackrack's volumetric clouds (v5).*
+
 RealBalloons began as an RP-1 rework of **KerBalloons** and still flies on its balloon model, textures
 and sounds. The plugin is now its own: it doesn't load or call KerBalloons code. See Credits.
 
@@ -83,9 +89,10 @@ Download the zip from [Releases](https://github.com/tristanmccarthy55/RealBalloo
   Inflating takes longer the more there is to fill, though bigger balloons get bigger pipes: about 5 s
   for a small one (a balloon deployed under a parachute on Venus is out in seconds), 8 s for 1000 m3,
   at most 45 s. A blimp's hull takes half as long again (21 s for 5,000 m3, 26 s for 10,000 m3) and
-  comes out on a telescoping mast: a grey centre stage runs out of the base both ways and two thinner
-  stages slide out of its ends, the last with domed tips, to the hull's full length over the first 60%,
-  resting on the base's rim. Then the hull swells round it in its own colours, its fins growing out of the
+  comes out on a telescoping mast: a grey centre stage as long as the base is wide appears, and after a
+  moment runs out of the base both ways and two thinner stages slide out of its ends, each easing away
+  as the last eases in, the last with domed tips, to the hull's full length over the first 60%, resting
+  on the base's rim. Then the hull swells round it in its own colours, its fins growing out of the
   fabric, as the mast slides back in. Its lift comes in with the gas at a steady rate throughout.
 - **Aerodynamics.** Sphere drag on the gas volume, acting where the rope is tied or at the envelope's
   centre on fixed mounts. A blimp hull is streamlined: nose-on it has an airship hull's drag (about a
@@ -192,16 +199,19 @@ gas can't hold it up even before the envelope fills.
     size they're drawn, growing with the gas and stretching with the hull (on a Size 0 hull at length 3,
     about 53 m² each). Their rear third is hinged: rudders on the top and bottom fins, elevators on the
     sides, moving up to 20 degrees with your pitch and yaw, SAS and trim included; SAS knows how much they can
-    do. Full deflection is a real elevator's worth, about half the force of the fin turned broadside, in
-    line with FAR's control surfaces. Like KSP's own they answer the craft's control point: on a blimp,
+    do. Full deflection is what a third-chord flap gives a fin this shape: on a long hull the fins are long
+    and low, so about a sixth of the fin's broadside force. Like KSP's own they answer the craft's control point: on a blimp,
     have the probe core's top point along the hull (or Control From Here on a part that faces forward), or
     pitch and yaw won't be the hull's (with the control point facing up, Q and E turn it). Everything goes
     with the dynamic pressure, so they steer at cruise and do nothing at a hover, where a real blimp turns
     with its engines; no charge, as early airships pulled theirs on cables. The fins keep the hull pointing
-    along its path and damp its turning (their lift raised by the hull's upwash at their roots); the hull
+    along its path and damp its turning (their lift slope from their shape as the hull stretches it, raised
+    by the hull, which speeds the air across their roots and carries some of their lift itself); the hull
     itself tends to turn broadside to the air (the Munk moment, taken at 60% of the ideal value, as
     measured on real hulls, and less at large angles as the flow leaves its tail), and the fins as drawn
-    outweigh it, so it's stable like most blimps. The hull's own crossflow drag damps its pitch and yaw as
+    about balance it: a short, fat hull is stable, a long one close to neutral, as real airships are. The
+    gondola holds the pitch; in yaw a long hull wanders slowly unless the rudders (or SAS) hold it. A fin
+    only lifts and drags, never pushes the craft along. The hull's own crossflow drag damps its pitch and yaw as
     it swings, at a hover too (each length of it pushed sideways through the air; the air it carries along
     is counted in its inertia, not as damping). Turns are
     slow and wide, as blimps' are: full rudder on a Size 0 hull at length 3 is about 2 degrees a second at
@@ -209,9 +219,12 @@ gas can't hold it up even before the envelope fills.
     one's authority (100% to start). They don't roll the hull: real blimps don't roll on their fins, the
     gondola hanging under them rights them. The hull turns slowly, as a real one's mass and the air it carries make it: an
     elevator input takes several seconds to settle, and it swings no quicker at speed than at a hover. A
-    light gondola is a weak pendulum, so it pitches and rolls more for the same controls (full elevator
-    about 16 degrees with a quarter-tonne gondola under a Size 0 hull), and climbing or sinking tips the
-    hull towards its path like a weathervane (Hold level trims that out); a heavier gondola holds it level.
+    light gondola is a weak pendulum, so it pitches and rolls more for the same controls, and climbing or
+    sinking tips the hull towards its path like a weathervane (Hold level trims that out); a heavier gondola
+    holds it level. Held, the elevators keep raising the nose: the hull climbs along it, so nothing pushes
+    back but the gondola's weight, and the faster you go the more the hull's own turning moment beats it.
+    At cruise a light gondola can be stood on its tail, as a real airship could (their crews kept to small
+    pitch angles): ease off once it points where you want.
     **Ballonets** (on by default): like a real blimp, air bags inside the hull keep it full at any height,
     so it's drawn, dragged and sways at its full size from the ground up. The ballonet air weighs what it
     displaces, so lift is the gas's, the same law as the balloon: constant as it climbs until the gas
@@ -252,10 +265,10 @@ gas can't hold it up even before the envelope fills.
     Size 6); its mass shows in the VAB and comes out of your payload. **Keel length** is 2-12 envelope
     radii (default 8). The keel acts as a stiff boom drawn as a tether: a real rope can't hold a weight
     out on a lever. The info window shows how far below the envelope's centre the centre of mass is.
-    The cushion is solid: as it inflates on the ground it lifts the craft off the floor, the craft can
-    rest and land on it, and kerbals can walk on it (the keel and weight have no collider, so they sink
-    into the ground while it sits there). Landing on it harder than the part's crash tolerance (8 m/s)
-    still bursts it.
+    The cushion has no collider: on the ground it inflates through the floor and lifts the craft by its
+    buoyancy alone, and the craft can't rest on it or kerbals walk on it. (A collider that grows with the
+    fabric can't push the craft up smoothly in KSP's physics: it jittered on the pad and threw kerbals
+    about.) The keel and weight have none either.
   - Fixed mounts sway like a big balloon. The envelope, its gas, the air it pushes aside and the keel
     weight make the craft hard to turn, so it sways slowly (at most one swing every 4 seconds). KSP
     doesn't know about that inertia, so reaction wheels can lean it more than they could for real:
@@ -264,16 +277,20 @@ gas can't hold it up even before the envelope fills.
 **Envelope colour** (VAB): TexturesUnlimited's recolouring, as on ROLib parts and Procedural Fairings.
 **Envelope** in the part menu picks a pattern: **Natural film** (one colour), **Load tapes** (the tapes
 along every gore seam picked out), **Striped gores**, **Equator band** or **Harlequin** (striped gores
-that swap colours across the band). **Open Recoloring GUI** sets its colours, each with gloss and metal:
-any colour, TU's palette, or the balloon films in the **RealBalloons** group (natural polyethylene,
-aluminised Mylar, white, silver, black, red, orange, yellow, green, blue, purple). It copies and pastes
+that swap colours across the band), each starting in balloon films. **Open Recoloring GUI** sets its
+colours, each with gloss and metal: any colour, or TU's palette. To add the balloon films to that palette
+(natural polyethylene, aluminised Mylar, white, silver, black, red, orange, yellow, green, blue, purple, on
+a **RealBalloons** tab), set `filmPalette = true` in `GameData/RealBalloons/Settings.cfg` and restart KSP;
+they're off by default to keep the palette uncluttered. It copies and pastes
 between parts like any TU part. It colours the envelope and the blimp fins, and the packed cap shows the
 pattern in miniature in the VAB; the fabric's seams and shading stay. Craft saved with the old colour
 settings keep their colour. Without TU the envelope is natural film.
 
 **Envelope flag** (VAB): **Choose envelope flag** opens KSP's flag browser and paints that flag on the envelope
-(and its symmetry twins), whatever the mission flag is; **Use mission flag on envelope** puts it back. The flag
-shows once the envelope inflates.
+(and its symmetry twins), whatever the mission flag is; **Use mission flag on envelope** puts it back. **Flag
+size** (VAB, 50-250%) sizes it on the fabric: a bigger flag is cut finer so it still follows the
+envelope's curve, and stops growing a third of the way round (about 267% on a round envelope) or before the
+envelope's narrow ends. The flag shows once the envelope inflates.
 
 The patterns are masks made by `Source/Tools/make_masks.py` (Python with numpy and Pillow); its header
 explains the mapping, and new patterns are a few lines there plus a `KSP_TEXTURE_SET` in `RealBalloon.cfg`.
@@ -300,6 +317,13 @@ up close.
 | Size 6 | Commercial Spaceflight (2009-18) | twice the Big 60; with the Venus envelope, about HAVOC's crewed airship (2015 study) |
 | Size 7 | Near Future (2028-50) | - |
 
+## Known issues
+
+- **Cushions have no collider.** On the ground a cushion inflates through the floor and lifts the craft
+  by its buoyancy alone; craft can't rest on it and kerbals can't stand on it. A collider that grows
+  with the fabric jittered on the pad and threw kerbals about, so it's out until a better way to hold
+  the craft up from the ground is ready.
+
 ## What changed from KerBalloons
 
 Kept: the balloon model, texture and sounds, the inflate action, the flag on the envelope, and the
@@ -311,7 +335,7 @@ tear failure, envelope aerodynamics, Sizes 4-7, envelope materials, RP-1 tech pl
 blimp and cushion mounts with keel, sway inertia, and the info window.
 
 Dropped: the per-planet stats table, the planet cap pictures, the climb-speed controller, the
-envelope's sphere collider (the cushion has its own, shaped like it), and the KerBalloons code, settings and libraries (ClickThroughBlocker,
+envelope's sphere collider, and the KerBalloons code, settings and libraries (ClickThroughBlocker,
 ToolbarControl, SpaceTuxUtility). The texture's teal glow ring is now metal grey.
 
 ## Building

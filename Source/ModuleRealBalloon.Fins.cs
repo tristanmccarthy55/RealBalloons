@@ -10,22 +10,28 @@ namespace RealBalloons
     // with the hull), and their rear parts are rudders (top and bottom) and elevators (the sides). Everything
     // goes with the dynamic pressure, so they steer at cruise and do nothing at a hover, as on a real blimp.
     //  - Each fin feels the air where it is, including the tail swinging as the hull turns: that keeps the
-    //    hull pointing along its path and damps its turning. Lift slope of a low fin on the hull (the hull
-    //    doubling its aspect ratio), raised 30% by the hull's upwash at its root (Pitts, Nielsen & Kaattari),
-    //    straight to about 15 degrees and levelling off to a flat plate's broadside; flaps a third of the fin.
+    //    hull pointing along its path and damps its turning. Lift slope of the fin's shape as the hull
+    //    stretches it (long and low on a long hull; the hull a wall at its root, doubling its aspect ratio),
+    //    raised by the hull, which speeds the crossflow at the fin and carries some of its lift itself:
+    //    (1 + r/s)^2 in all, r the hull's radius and s the fin's tip's at its middle, about double (Pitts,
+    //    Nielsen & Kaattari's slender-body factors). Straight to 15-30 degrees and levelling off to a flat
+    //    plate's broadside; flaps a third of the fin, whose lift the hull, ending just behind them, carries
+    //    little of. A fin only lifts and drags: its force never leans forward, even with its flap against the
+    //    air it meets.
     //  - A streamlined hull at an angle to its path turns further off it (the Munk moment, from the added
     //    masses of a prolate spheroid of its length and width), about 60% of the ideal value as measured on
-    //    real hulls, and falling off at large angles as the flow leaves its tail. The fins as drawn
-    //    outweigh it: the hull is stable, like most blimps.
+    //    real hulls, and falling off at large angles as the flow leaves its tail. The fins as drawn about
+    //    balance it: a short, fat hull is stable, a long one close to neutral, as real airships are (the
+    //    gondola holds its pitch; in yaw it wanders slowly unless the rudders hold it).
     //  - The hull's own crossflow drag as it turns: each length of it pushed sideways through the air as the
     //    nose and tail swing (Allen & Perkins' crossflow drag, eta Cdc 0.5), so it's damped in pitch and yaw
     //    even at a hover, where the fins do nothing; quadratic, and more so while it drifts sideways too.
     //  - The controls deflect each surface towards the turn asked for, as KSP's own control surfaces do (from
     //    the craft's control point, SAS and trim included), up to 20 degrees at 40 degrees a second, the
     //    elevators and rudders each limited by its own authority slider; pitch and yaw only, as on a real
-    //    blimp, which the gondola rights in roll. A flap of a third of the fin on a
-    //    low fin, losing a quarter of its bite at full throw as the flow leaves it: full deflection adds
-    //    about half a fin's broadside force, a real elevator's. No charge.
+    //    blimp, which the gondola rights in roll. A flap of a third of the fin, losing a quarter of its bite
+    //    at full throw as the flow leaves it: on a long hull's long, low fins full deflection is about a
+    //    sixth of a fin's broadside force. No charge.
     // The envelope, its gas and the air in and around it weigh far more than KSP's parts. About the vertical
     // the hull turns against its whole inertia (fabric, gas, ballonet air and the air it carries round, a
     // prolate spheroid's); about the horizontal these forces are scaled as the gondola's righting is, so the
@@ -45,8 +51,8 @@ namespace RealBalloons
         const float flapMaxDeg = 20f, flapRateDeg = 40f;
         const double flapEffect = 0.45;            // a flap of a third of a low fin, viscous losses included
         const double flapFullLoss = 0.25;          // the share of that lost at full throw, as the flow separates
-        const double finCnMax = 1.2;               // a flat fin broadside
-        const double finUpwash = 1.3;              // the hull speeding the crossflow at the fins' roots
+        const double finCnMax = 1.56;              // a flat fin broadside (1.2), the hull speeding the crossflow at its root
+        const double flapCarry = 1.3;              // the hull's raising of a flap's lift (it ends just behind them)
         const double hullMomentShare = 0.6;        // the hull's real turning moment against the ideal (Munk) one
         const double finMaxTurnPerStep = 0.3;      // rad/s: a last guard on what one physics step can do
         const double hullCrossflowCd = 0.5;        // eta Cdc: a cylinder's crossflow drag, less for its finite length
@@ -55,7 +61,9 @@ namespace RealBalloons
         readonly Vector3[] flapTorque = new Vector3[4];     // kN m at full deflection, as applied (for SAS)
         bool finsAero;
         [System.NonSerialized] public double aeroPitchStiffness;      // kN m/rad, for SwayScale
-        double finArea = -1, finCz, finCr, finCNa;          // one fin as exposed, envelope frame (model units)
+        double finArea = -1, finCz, finCr, finAspect;       // one fin as exposed, envelope frame (model units)
+        double finCarry = 1.3;                              // the hull's raising of the fins' lift, (1 + r/s)^2
+        double finCNa;                                      // the fins' lift slope as the hull is stretched now
 
         void UpdateFinFields()
         {
@@ -71,8 +79,9 @@ namespace RealBalloons
             }
         }
 
-        // The fin as it stands out of the fabric: its area and the centre of it (where its lift acts), and its
-        // lift slope.
+        // The fin as it stands out of the fabric: its area and the centre of it (where its lift acts), its
+        // aspect ratio as modelled (the hull's stretch changes it: FinLiftSlope) and the hull's raising of its
+        // lift.
         bool FinGeometry()
         {
             if (finArea >= 0) return finArea > 0;
@@ -92,10 +101,16 @@ namespace RealBalloons
             }
             if (a <= 0) return false;
             finArea = a; finCz = az / a; finCr = ar / a;
-            double span = finTipRadius - EnvelopeRadiusAt((float)finCz);
-            double aspect = 2 * span * span / a;                           // the hull is a wall at its root
-            finCNa = 2 * System.Math.PI * aspect / (2 + System.Math.Sqrt(aspect * aspect + 4));
+            double root = EnvelopeRadiusAt((float)finCz), span = finTipRadius - root;
+            finAspect = 2 * span * span / a;                               // the hull is a wall at its root
+            finCarry = Sq(1 + System.Math.Max(0, root) / finTipRadius);
             return true;
+        }
+
+        // Lift slope per radian of a fin of this aspect ratio, the hull a wall at its root (counted in it).
+        static double FinLiftSlope(double aspect)
+        {
+            return 2 * System.Math.PI * aspect / (2 + System.Math.Sqrt(aspect * aspect + 4));
         }
 
         // Added-mass coefficients of a prolate spheroid of this length over width (Lamb): along it, across
@@ -180,6 +195,7 @@ namespace RealBalloons
             Vector3 fwd = bt.TransformVector(Vector3.forward);
             float sz = fwd.magnitude, sx = bt.TransformVector(Vector3.right).magnitude;
             if (!(sz > 0f) || !(sx > 0f) || !(dt > 0f)) return;
+            finCNa = FinLiftSlope(finAspect * sx / sz);         // span across the hull, chord along it
             Vector3 axis = fwd / sz;
             double[,] iCraft;
             Vector3 vCraft, omega;
@@ -233,7 +249,7 @@ namespace RealBalloons
             for (int k = 0; k < 4; k++)
             {
                 Vector3 r = pts[k] - com;
-                double c = 0.5 * rho * (vCom + Vector3.Cross(omega, r)).magnitude * area[k] * finUpwash * finCNa / 1000.0;
+                double c = 0.5 * rho * (vCom + Vector3.Cross(omega, r)).magnitude * area[k] * finCarry * finCNa / 1000.0;
                 Vector3 m = Vector3.Cross(r, nrm[k]);
                 double[] m3 = { m.x, m.y, m.z };
                 for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) C[i, j] += c * m3[i] * m3[j];
@@ -291,13 +307,15 @@ namespace RealBalloons
                 if (s < 0.1f) continue;
                 double q = 0.5 * rho * s * s;                                   // Pa
                 // the air across the fin, and the flap's turn as more of it (it works with the air along the fin)
-                double x = Vector3.Dot(vk, nrm[k]) / s + FlapAngle(flapDeg[k]) * ca;
-                double lin = finCNa * x;
-                double cn = finUpwash * lin / System.Math.Pow(1 + Sq(Sq(lin / finCnMax)), 0.25);   // levels off at finCnMax
+                double lin = finCNa * (finCarry * Vector3.Dot(vk, nrm[k]) / s + flapCarry * FlapAngle(flapDeg[k]) * ca);
+                double cn = lin / System.Math.Pow(1 + Sq(Sq(lin / finCnMax)), 0.25);     // levels off at finCnMax
                 Vector3 f = -(float)(q * area[k] * cn / 1000.0) * nrm[k];       // kN
+                Vector3 vHat = vk / s;
+                float ahead = Vector3.Dot(f, vHat);
+                if (ahead > 0f) f -= ahead * vHat;                              // lift and drag, never thrust
                 force += f;
                 torque += Vector3.Cross(r, f);
-                Vector3 full = Vector3.Cross(r, -nrm[k]) * (float)(q * area[k] * finUpwash * finCNa * FlapAngle(flapMaxDeg) * System.Math.Abs(ca) / 1000.0);
+                Vector3 full = Vector3.Cross(r, -nrm[k]) * (float)(q * area[k] * flapCarry * finCNa * FlapAngle(flapMaxDeg) * System.Math.Abs(ca) / 1000.0);
                 flapTorque[k] = Mul(S, Authority(full, hUp, hSide, axis));
             }
             PoseFlaps(flapDeg);
@@ -308,7 +326,7 @@ namespace RealBalloons
             {
                 // how stiffly the fins (less the hull's own turn) hold its pitch now, per radian, for the sway's 4 s
                 double sides = area[1] + area[3], arm = Vector3.Dot(centre - 0.5f * (pts[1] + pts[3]), axis);
-                aeroPitchStiffness = 0.5 * rho * sp * sp * System.Math.Max(0, sides * finUpwash * finCNa * arm
+                aeroPitchStiffness = 0.5 * rho * sp * sp * System.Math.Max(0, sides * finCarry * finCNa * arm
                     - 2 * hullVolume * (k2 - k1) * hullMomentShare) / 1000.0;
             }
             if (sp > 0.1f)

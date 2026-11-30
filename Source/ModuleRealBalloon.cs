@@ -246,7 +246,6 @@ namespace RealBalloons
             }
             if (!HighLogic.LoadedSceneIsFlight || vessel == null) return;
 
-            UpdateCushionCollider();
             if (keelShown && !Lifting)
             {
                 if (keelWeight != null) keelWeight.SetActive(false);
@@ -288,6 +287,7 @@ namespace RealBalloons
             rt.rotation = Quaternion.Slerp(rt.rotation, up, 0.1f);
             bt.rotation = Quaternion.Slerp(bt.rotation, up, 0.12f);
             bt.localScale = EnvelopeScale(inflation, 1f);       // after turning: it reads the envelope's rotation
+            if (!rigidMount) KeepFlagProportions();              // the flag on the fabric, at its size
             rt.localScale = new Vector3(1f, 1f, inflation * RopeDepth);
             bt.position = balloonPointObject.transform.position;
             if (rigidMount) ApplyFixedMount(inflation);
